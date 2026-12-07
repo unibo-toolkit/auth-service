@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/unibo-toolkit/auth-service/internal/storage/db"
 	"golang.org/x/crypto/bcrypt"
@@ -49,7 +50,7 @@ func (r *Registry) ByClientID(ctx context.Context, clientID string) (*Client, er
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil, ErrClientNotFound // Do not cache not found clients
 			}
-			return nil, err
+			return nil, fmt.Errorf("load client %q: %w", clientID, err)
 		}
 		entry = cacheEntry{client: fromRow(&row), expiresAt: time.Now().Add(r.ttl)}
 		r.mu.Lock()
@@ -73,22 +74,25 @@ func (r *Registry) Invalidate(clientID string) {
 func (r *Registry) Authenticate(ctx context.Context, clientID, secret string) (*Client, error) {
 	client, err := r.ByClientID(ctx, clientID)
 	if err != nil {
-		return nil, ErrInvalidClient
+		if errors.Is(err, ErrClientNotFound) || errors.Is(err, ErrClientDisabled) {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidClient, err)
+		}
+		return nil, err
 	}
 
 	// Client does not require a secret if it is public.
 	if client.IsPublic {
 		if secret != "" {
-			return nil, ErrInvalidClient
+			return nil, fmt.Errorf("%w: public client sent a secret", ErrInvalidClient)
 		}
 		return client, nil
 	}
 
 	if secret == "" || client.SecretHash == "" {
-		return nil, ErrInvalidClient
+		return nil, fmt.Errorf("%w: missing secret", ErrInvalidClient)
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(client.SecretHash), []byte(secret)); err != nil {
-		return nil, ErrInvalidClientSecret
+		return nil, fmt.Errorf("%w: secret mismatch", ErrInvalidClient)
 	}
 	return client, nil
 }

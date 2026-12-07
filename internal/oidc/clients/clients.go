@@ -71,7 +71,7 @@ func (c *Client) ValidateRedirectURI(uri string, allowLocalhostHTTP bool) error 
 	if parsedURL.Scheme == "https" {
 		return nil
 	}
-	if (parsedURL.Scheme == "http") && allowLocalhostHTTP && isLoopBack(parsedURL.Host) {
+	if (parsedURL.Scheme == "http") && allowLocalhostHTTP && isLoopBack(parsedURL.Hostname()) {
 		return nil
 	}
 	return ErrInvalidRedirectURI
@@ -92,20 +92,20 @@ func (c *Client) FilterScopes(requestedScopes []string) ([]string, error) {
 		return nil, ErrInvalidScope
 	}
 
-	grated := make([]string, len(requestedScopes))
+	granted := make([]string, 0, len(requestedScopes))
 	for _, scope := range requestedScopes {
 		if !slices.Contains(c.Scopes, scope) {
 			return nil, ErrInvalidScope
 		}
-		if !slices.Contains(grated, scope) {
-			grated = append(grated, scope)
+		if !slices.Contains(granted, scope) {
+			granted = append(granted, scope)
 		}
 	}
 	// Ensure that the "openid" scope is always included for OIDC compliance.
-	if !slices.Contains(grated, "openid") {
+	if !slices.Contains(granted, "openid") {
 		return nil, ErrInvalidScope
 	}
-	return grated, nil
+	return granted, nil
 }
 
 func (c *Client) AllowGrant(grant string) bool {
