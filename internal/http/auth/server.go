@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"github.com/unibo-toolkit/auth-service/internal/oidc/clients"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,6 +24,7 @@ type Server struct {
 	cfg      *config.Config
 	ring     *jwtservice.KeyRing
 	verifier *jwtservice.Verifier
+	clients  *clients.Registry
 	*gin.Engine
 	*http.Server
 }
@@ -57,6 +59,7 @@ func New(log *slog.Logger, st *storage.Storage, cfg *config.Config) *Server {
 		ring:     ring,
 		verifier: jwtservice.NewVerifier(ring, cfg.OIDC.Issuer),
 		Engine:   engine,
+		clients:  clients.NewRegistry(st, time.Minute),
 		Server: &http.Server{
 			Handler:           engine.Handler(),
 			ReadHeaderTimeout: 5 * time.Second,
